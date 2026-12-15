@@ -129,23 +129,33 @@
   padding: 28px 24px 60px;
 }
 
+/* O cabeçalho nunca quebra os elementos em linhas: título e seletor de tema
+   ficam sempre lado a lado. Com "nowrap" + "min-width:0" o bloco do título
+   encolhe conforme necessário (e o texto quebra dentro dele, no máximo duas
+   linhas) em vez de o switch de tema cair para uma linha só — comportamento
+   que antes "quebrava em linhas os elementos do topo da página", sobretudo
+   quando embutido em containers estreitos (widget/iframe de página). */
 .masthead{
   display:flex;
   align-items:flex-end;
   justify-content:space-between;
   gap:20px;
   margin-bottom:22px;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
 }
+.masthead > div:first-child{ min-width:0; }
+.theme-switch{ flex-shrink:0; } /* o seletor de tema nunca é empurrado para outra linha */
 .masthead h1{
   font-family: var(--font-display);
   font-weight:600;
-  font-size: 34px;
+  font-size: clamp(20px, 2.6vw, 34px);
+  line-height:1.15;
   letter-spacing: -0.01em;
   margin:0;
   display:flex;
   align-items:baseline;
   gap:10px;
+  flex-wrap:wrap; /* só o texto do título interno pode quebrar, nunca o layout do topo */
 }
 .masthead h1 .accent-dot{ color: var(--accent); }
 .masthead p{
@@ -351,17 +361,33 @@
   border-radius: var(--radius-lg);
   padding:18px;
 }
+/* A barra do palco (menu, título, ações) também não quebra em linhas: os
+   botões encolhem (min-width:0 + clamp no padding/fonte) e o título some
+   antes de qualquer quebra — a régua "top" nunca vira duas linhas. */
 .stage-top{
   display:flex;
   justify-content:space-between;
   align-items:center;
-  gap:12px;
+  gap:clamp(6px, 1.5vw, 12px);
   margin-bottom:14px;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
+  min-width:0;
 }
-.stage-title{ font-size:14px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:.04em; }
+.stage-title{
+  font-size:14px;
+  font-weight:700;
+  color:var(--text-dim);
+  text-transform:uppercase;
+  letter-spacing:.04em;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  min-width:0;
+}
 
-.stage-actions{ display:flex; gap:6px; }
+.stage-actions{ display:flex; gap:6px; flex-shrink:0; }
+#menuToggle{ white-space:nowrap; padding-inline:clamp(8px, 1.4vw, 12px); }
+#staffToggle{ white-space:nowrap; padding-inline:clamp(6px, 1vw, 10px); font-size:clamp(10px, 1.1vw, 12px); }
 .icon-btn{
   width:34px;height:34px;
   border-radius:50%;
@@ -378,6 +404,7 @@
 .mode-bar{
   display:none;
   gap:10px;
+  /* Quebras apenas entre campos inteiros, nunca no meio dos elementos */
   flex-wrap:wrap;
   align-items:flex-end;
   background:var(--surface-2);
@@ -441,14 +468,19 @@ canvas#staff{
   display:flex;
   justify-content:space-between;
   align-items:center;
+  /* Em telas estreitas (ou embutido em widget), a barra de informações do
+     topo/rodapé quebra "em linhas" os elementos. Com flex-wrap as quebras
+     acontecem apenas entre itens inteiros, cada item centralizado na sua
+     linha e nunca no meio de uma palavra/chip. */
   flex-wrap:wrap;
-  gap:10px;
+  gap:6px 14px;
   margin-top:12px;
   padding-top:12px;
   border-top:1px solid var(--border);
   font-size:12.5px;
   color: var(--text-dim);
 }
+.info-bar > *{ min-width:0; text-align:center; }
 .info-bar kbd{
   background:var(--surface-2);
   border:1px solid var(--border);
@@ -519,11 +551,19 @@ canvas#staff{
 /* ---------- MOBILE ---------- */
 @media (max-width:700px){
   .shell{ padding:16px 12px 36px; }
-  .masthead{ align-items:flex-start; gap:12px; margin-bottom:16px; }
-  .masthead h1{ font-size:27px; }
+  .masthead{ align-items:flex-start; gap:12px; margin-bottom:16px; flex-wrap:nowrap; }
+  .masthead h1{ font-size:clamp(20px, 6.4vw, 27px); }
   .masthead p{ font-size:13px; line-height:1.45; }
-  .theme-switch button{ width:40px; height:40px; }
-  .swatch{ width:19px; height:19px; }
+  /* Em telas pequenas o switch de tema vira uma "etiqueta" compacta (não um
+     pill), com botões menores e alvos de toque ampliados por ::after — assim
+     ele cabe ao lado do título sem quebrar o topo em linhas, mantendo a
+     acessibilidade (≥40px de área tocável). */
+  .theme-switch{ padding:4px; border-radius:12px; gap:2px; }
+  .theme-switch button{ width:28px; height:28px; border-radius:8px; position:relative; }
+  .theme-switch button::after{
+    content:''; position:absolute; inset:-7px; /* ≈42px de área de toque */
+  }
+  .swatch{ width:16px; height:16px; }
 
   .panel{ top:8px; left:8px; bottom:8px; width:calc(100vw - 16px); border-radius:14px; }
   .tab-panel{ padding:14px; }
@@ -660,6 +700,8 @@ canvas#staff{
             <option value="note">Nota (cifra)</option>
             <option value="finger">Dedo</option>
             <option value="both">Nota + dedo</option>
+            <option value="degree">Nota + função / grau</option>
+            <option value="degreeOnly">Função / grau apenas</option>
           </select>
         </div>
         <div class="field">
@@ -744,6 +786,34 @@ canvas#staff{
             <button class="btn small" id="exportSvg">SVG</button>
             <button class="btn small" id="exportPdf">PDF</button>
           </div>
+        </div>
+        <div class="field">
+          <label>Galeria de acordes (A4)</label>
+          <select id="gallerySet">
+            <option value="">— Escolher coleção —</option>
+            <option value="current">Formas atuais do braço (biblioteca)</option>
+            <option value="powerE5">Power chords · E5 nas 6 cordas</option>
+            <option value="powerA5">Power chords · A5 nas 6 cordas</option>
+            <option value="powerD5">Power chords · D5 nas 6 cordas</option>
+            <option value="majC">Tríades maiores · C</option>
+            <option value="majG">Tríades maiores · G</option>
+            <option value="minA">Tríades menores · Am</option>
+            <option value="minE">Tríades menores · Em</option>
+            <option value="seventhA">Sétimas · A7</option>
+            <option value="seventhD">Sétimas · D7</option>
+            <option value="majorScaleC">Escala maior · C (posições)</option>
+            <option value="minorPentA">Pentatônica menor · Am (posições)</option>
+            <option value="bluesE">Blues · E (posições)</option>
+            <option value="openChords">Acordes abertos essenciais</option>
+            <option value="jazz7">Ritmos de jazz · dom7 / m7 / maj7</option>
+            <option value="susFamily">Família sus · Csus2 / Csus4 / Gsus4</option>
+            <option value="triadPairs">Tríades pareadas · C–Am, F–Dm, G–Em</option>
+          </select>
+          <div class="btn-row" style="margin-top:6px">
+            <button class="btn small primary" id="galleryLoadBtn">Carregar no braço</button>
+            <button class="btn small" id="exportGalleryPdf">Exportar PDF (A4)</button>
+          </div>
+          <p class="hint">O PDF monta uma página A4 com um diagrama por acorde da coleção escolhida.</p>
         </div>
         <div class="field">
           <div class="btn-row">
@@ -903,16 +973,21 @@ function noteName(pc, enh){ return (enh === 'flat' ? NOTE_FLAT : NOTE_SHARP)[pit
 // Semitons a partir da tônica para cada grau, na grafia usada nas fórmulas abaixo.
 const TONE_TOKENS = {
   'R':0, 'b2':1, 'b9':1, '2':2, '9':2, '#9':3, 'b3':3, '3':4, '4':5, '11':5,
-  '#11':6, 'b5':6, '5':7, '#5':8, 'b13':8, '6':9, '13':9, 'bb7':9, 'b7':10, '7':11
+  '#11':6, 'b5':6, '5':7, '#5':8, 'b13':8, '6':9, '13':9, 'bb7':9, 'b7':10, '7':11,
+  // Tônica uma oitava acima — usada como nota do topo nos power chords.
+  'R8':12
 };
 
 // Fórmula: "R 3 (5) b7" — graus entre parênteses são opcionais no braço
 // (a quinta e algumas extensões costumam ser omitidas em voicings reais).
+// O sufixo "*" marca o grau que deve ficar no meio da forma (usado pelo
+// power chord: R 5* → tônica + quinta + oitava da tônica).
 function parseTones(str){
   return str.trim().split(/\s+/).map(tok => {
-    const optional = tok.startsWith('(') && tok.endsWith(')');
-    const name = optional ? tok.slice(1, -1) : tok;
-    return {name, iv: TONE_TOKENS[name], req: !optional};
+    let optional = false, middle = false;
+    if(tok.startsWith('(') && tok.endsWith(')')){ optional = true; tok = tok.slice(1, -1); }
+    else if(tok.endsWith('*')){ middle = true; tok = tok.slice(0, -1); }
+    return {name: tok, iv: TONE_TOKENS[tok], req: !optional, mid: middle};
   });
 }
 
@@ -924,7 +999,10 @@ const CHORD_LIBRARY = [
     {id:'aug',  label:'Aumentado',                   sym:'aug',   tones:'R 3 #5'},
     {id:'sus2', label:'Suspenso 2ª (sus2)',          sym:'sus2',  tones:'R 2 5'},
     {id:'sus4', label:'Suspenso 4ª (sus4)',          sym:'sus4',  tones:'R 4 5'},
-    {id:'p5',   label:'Power chord (5)',             sym:'5',     tones:'R 5'}
+    // Power chord: sempre três cordas vizinhas — tônica, quinta e a oitava
+    // da tônica por cima. O "*" em "5*" marca a quinta como grau do MEIO da
+    // forma (tônica no baixo + oitava da tônica no agudo).
+    {id:'p5',   label:'Power chord (3 cordas)',      sym:'5',     tones:'R 5* R8'}
   ]},
   {group:'Sextas', items:[
     {id:'6',    label:'Maior com sexta (6)',         sym:'6',     tones:'R 3 5 6'},
@@ -1054,6 +1132,63 @@ const _pc = m => ((m % 12) + 12) % 12;
 function findChordVoicings(tuning, numFrets, rootPc, def, bassIdx, limit){
   const n = tuning.length;
   const tones = def.toneList;
+  // Power chord: SEMPRE exatamente três cordas vizinhas — tônica, quinta e
+  // oitava da tônica (R–5–R ou R–R8–5 conforme a afinação). O algoritmo
+  // genérico pontua formas "cheias" e deixaria apenas uma região marcada,
+  // então aqui enumeramos janelas de 3 cordas consecutivas no braço todo.
+  if(def.id === 'p5'){
+    const rPc = _pc(rootPc), fPc = _pc(rootPc + 7), oPc = _pc(rootPc);   // R8 = mesma pitch class
+    const ok = new Set([rPc, fPc]);
+    const found = [];
+    for(let first = 0; first + 2 < n; first++){
+      const last = first + 2;
+      let best = null;
+      const maxLo = Math.max(0, numFrets - 3);
+      for(let lo = 0; lo <= maxLo; lo++){
+        const hi = Math.min(numFrets, lo + 3);
+        const opts = [];
+        let dead = false;
+        for(let i = first; i <= last; i++){
+          const o = [];
+          if(ok.has(_pc(tuning[i]))) o.push(0);
+          for(let f = Math.max(1, lo); f <= hi; f++){
+            if(ok.has(_pc(tuning[i] + f))) o.push(f);
+          }
+          if(!o.length){ dead = true; break; }
+          opts.push(o);
+        }
+        if(dead || opts.length !== 3) continue;
+        for(const a of opts[0]) for(const b of opts[1]) for(const c of opts[2]){
+          const trio = [a, b, c];
+          const got = trio.map((f, k) => _pc(tuning[first + k] + f));
+          // As três cordas tocadas: tônica, quinta e (oitava da) tônica.
+          if(got.filter(p => p === fPc).length !== 1) continue;
+          if(got.some(p => p !== rPc && p !== fPc)) continue;
+          if(!got.includes(rPc)) continue;
+          const fretted = trio.filter(f => f > 0);
+          const minF = fretted.length ? Math.min(...fretted) : 0;
+          const maxF = fretted.length ? Math.max(...fretted) : 0;
+          if(maxF - minF > 3) continue;
+          const full = new Array(n).fill(-1);
+          for(let k = 0; k < 3; k++) full[first + k] = trio[k];
+          const cand = {frets: full, first, last, sounded: 3, minF, maxF,
+                        span: maxF - minF, fingers: fretted.length, barre: null, missing: 0,
+                        score: 50 - minF * 0.2 - (maxF - minF)};
+          if(!best || cand.score > best.score) best = cand;
+        }
+      }
+      if(best) found.push(best);
+    }
+    // Uma forma por região do braço: descarta candidatos com a mesma
+    // janela de trastes (mesma pegada deslocada casa a casa).
+    const picked = [];
+    for(const v of found.sort((a, b) => a.minF - b.minF || a.first - b.first)){
+      if(picked.some(p => p.first === v.first && Math.abs(p.minF - v.minF) < 3)) continue;
+      picked.push(v);
+    }
+    return picked.slice(0, limit || 8);
+  }
+
   const pcs = tones.map(t => _pc(rootPc + t.iv));
   const pcIndex = {};
   pcs.forEach((pc, i) => { pcIndex[pc] = i; });
@@ -1201,6 +1336,9 @@ const state = {
   tuning: tuningFromPreset('standard', 6),
   enharmonic: 'sharp',
   displayMode: 'note',
+  // Contexto da Biblioteca ("C = Dm7/G"): tônica e fórmula de referência para
+  // calcular a função cordal / grau das notas. null quando editando à mão.
+  libraryContext: null,     // {rootPc, intervals:[{iv,label}], scaleIntervals|null}
   markerShape: 'circle',
   stringColor: '#8c8577',
   fretThickness: 2,
@@ -1314,6 +1452,7 @@ function cacheEls(){
     'colorByNoteOn','colorByNoteOff','staffOn','staffOff','staffWrap','staff','undoBtn','redoBtn','clearBtn',
     'presentBtn','diagramName','saveBtn','savedList','exportPng','exportSvg',
     'exportPdf','exportJson','importJsonBtn','importJsonInput','shareBtn',
+    'gallerySet','galleryLoadBtn','exportGalleryPdf',
     'themeSwitch','fret','selectedInfo','suggestion','staffToggle','fullscreenBtn',
     'exitPresentation','toast','menuToggle','menuBackdrop','audioToggle','playBtn',
     'libModeChord','libModeScale','libRoot','libChordBlock','libChordType','libInversion',
@@ -1838,19 +1977,91 @@ function drawMarkers(ctx, g){
     }
 
     const label = markerLabel(m, pc);
-    ctx.fillStyle = (state.markerShape === 'ring') ? cssVar('--text') : contrastTextColor(fillColor);
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, cy + 1);
+    if(state.displayMode === 'finger'){
+      // Só o dedo: continua dentro do círculo (é a única informação).
+      ctx.fillStyle = (state.markerShape === 'ring') ? cssVar('--text') : contrastTextColor(fillColor);
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label.main, cx, cy + 1);
+    } else {
+      // Cifra dentro do círculo; dedo FORA, logo abaixo, em fonte menor —
+      // evita confundir o número do dedo com a nota.
+      ctx.fillStyle = (state.markerShape === 'ring') ? cssVar('--text') : contrastTextColor(fillColor);
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label.main, cx, cy + 1);
+
+      if(label.sub){
+        ctx.font = `600 ${Math.max(9, Math.round(r * 0.55))}px sans-serif`;
+        ctx.fillStyle = cssVar('--text');
+        ctx.strokeStyle = cssVar('--bg');
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+        ctx.strokeText(label.sub, cx, cy + r + 8);
+        ctx.fillText(label.sub, cx, cy + r + 8);
+      }
+    }
   });
 }
 
+// Semitons → rótulo de função cordal / grau da escala.
+const DEGREE_LABELS = ['R', '♭2', '2', '♭3', '3', '4', '♯4', '5', '♭6', '6', '♭7', '7'];
+
+// Intervalo (0–11) mais próximo entre os graus candidatos de um token
+// (ex.: "bb7" pode ser 9 ou 10; "b13"/"#5" têm grafias equivalentes).
+function toneCandidates(name){
+  switch(name){
+    case 'bb7': return [9, 10];
+    case '#11': return [6];
+    case 'b13': return [8];
+    case '#5':  return [8];
+    case '#9':  return [3];
+    default:    return null;
+  }
+}
+
+function degreeLabel(iv, intervals){
+  const d = ((iv % 12) + 12) % 12;
+  let best = -1, bestDist = 99;
+  for(const cand of intervals){
+    const cands = cand.name ? toneCandidates(cand.name) : null;
+    const list = cands ? cands.concat([cand.iv]) : [cand.iv];
+    for(const c of list){
+      const dist = Math.min(Math.abs(d - c), 12 - Math.abs(d - c));
+      if(dist < bestDist){ bestDist = dist; best = c; }
+    }
+  }
+  if(best < 0 || bestDist > 1) return d === 0 ? 'R' : '?';   // fora da fórmula
+  if(d >= 12){                                               // extensão (> oitava)
+    const oct = Math.floor(d / 12);
+    const base = Number(DEGREE_LABELS[best]);
+    return isNaN(base) ? DEGREE_LABELS[best] : String(base + 7 * oct);  // R→8, 3→10, 5→12, 7→14
+  }
+  return DEGREE_LABELS[d];
+}
+
+// Devolve {main: texto dentro do círculo, sub: texto abaixo (ou '')}.
 function markerLabel(m, pc){
   const enh = m.enh || state.enharmonic;
-  if(state.displayMode === 'finger') return m.finger || '';
-  if(state.displayMode === 'both') return noteName(pc, enh) + (m.finger ? '/' + m.finger : '');
-  return noteName(pc, enh);
+  const mode = state.displayMode;
+  if(mode === 'finger') return {main: m.finger || '', sub: ''};
+
+  const ctxDeg = state.libraryContext;
+  let deg = '';
+  if(ctxDeg){
+    const iv = _pc(pc - ctxDeg.rootPc);
+    const inChord = ctxDeg.intervals.some(t => t.iv === iv);
+    const src = inChord ? ctxDeg.intervals
+                       : (ctxDeg.scaleIntervals ? ctxDeg.scaleIntervals : null);
+    if(src) deg = degreeLabel(iv, src);
+  }
+
+  if(mode === 'degreeOnly') return {main: deg || noteName(pc, enh), sub: ''};
+  if(mode === 'degree')     return {main: noteName(pc, enh), sub: deg};
+  return {main: noteName(pc, enh), sub: m.finger || ''};       // 'note' e 'both'
 }
 
 /* ============================================================
@@ -2227,6 +2438,8 @@ function initAcoesTab(){
   els.exportPng.addEventListener('click', () => downloadDataUrl(els.canvas.toDataURL('image/png'), 'mapa_do_braco.png'));
   els.exportSvg.addEventListener('click', exportSVG);
   els.exportPdf.addEventListener('click', exportPDF);
+  if(els.galleryLoadBtn)   els.galleryLoadBtn.addEventListener('click', galleryLoadCurrent);
+  if(els.exportGalleryPdf) els.exportGalleryPdf.addEventListener('click', exportGalleryPDF);
   els.exportJson.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(snapshot(), null, 2)], {type: 'application/json'});
     downloadBlob(blob, 'mapa_do_braco.json');
@@ -2291,6 +2504,9 @@ function renderSavedList(){
   });
 }
 
+function escapeXml(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function downloadBlob(blob, filename){
   const url = URL.createObjectURL(blob);
   downloadDataUrl(url, filename);
@@ -2331,7 +2547,8 @@ function exportSVG(){
     const label = markerLabel(m, pc);
     if(m.root) svg += `<circle cx="${cx}" cy="${cy}" r="25" fill="none" stroke="${cssVar('--accent-2')}" stroke-width="2.5"/>`;
     svg += `<circle cx="${cx}" cy="${cy}" r="20" fill="${fill}" stroke="${cssVar('--marker-stroke')}" stroke-width="2"/>`;
-    svg += `<text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="12" font-weight="bold" fill="${contrastTextColor(fill)}" font-family="sans-serif">${label}</text>`;
+    svg += `<text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="12" font-weight="bold" fill="${contrastTextColor(fill)}" font-family="sans-serif">${escapeXml(label.main)}</text>`;
+    if(label.sub) svg += `<text x="${cx}" y="${cy+30}" text-anchor="middle" font-size="10" font-weight="600" fill="${cssVar('--text')}" font-family="sans-serif">${escapeXml(label.sub)}</text>`;
   });
   svg += '</svg>';
   const blob = new Blob([svg], {type: 'image/svg+xml'});
@@ -2346,6 +2563,305 @@ function exportPDF(){
     pdf.addImage(els.canvas.toDataURL('image/png'), 'PNG', 0, 0, W, H);
     pdf.save('mapa_do_braco.pdf');
   } catch(e){ showToast('Não foi possível gerar o PDF'); }
+}
+
+/* ============================================================
+   11a-bis. GALERIA DE ACORDES → PDF A4
+   Coleções prontas (power chords em todas as posições, tríades,
+   sétimas, escalas…) renderizadas como diagramas verticais estilo
+   "chord box" numa página A4 — tudo vetorizado pelo jsPDF.
+============================================================ */
+const GALLERY_TUNING = [40, 45, 50, 55, 59, 64];   // padrão E A D G B E
+const GALLERY_FRETS  = 12;
+
+const CHORD_GALLERIES = {
+  powerE5:      { title:'Power chords · E5', items:[{root:4, chordId:'p5'}] },
+  powerA5:      { title:'Power chords · A5', items:[{root:9, chordId:'p5'}] },
+  powerD5:      { title:'Power chords · D5', items:[{root:2, chordId:'p5'}] },
+  majC:         { title:'Tríades maiores · C', items:[{root:0, chordId:'maj'}] },
+  majG:         { title:'Tríades maiores · G', items:[{root:7, chordId:'maj'}] },
+  minA:         { title:'Tríades menores · Am', items:[{root:9, chordId:'min'}] },
+  minE:         { title:'Tríades menores · Em', items:[{root:4, chordId:'min'}] },
+  seventhA:     { title:'Dominantes · A7', items:[{root:9, chordId:'7'}] },
+  seventhD:     { title:'Dominantes · D7', items:[{root:2, chordId:'7'}] },
+  openChords:   { title:'Acordes abertos essenciais', items:[
+    {root:0, chordId:'maj', label:'C'}, {root:2, chordId:'maj', label:'D'},
+    {root:4, chordId:'maj', label:'E'}, {root:5, chordId:'maj', label:'F'},
+    {root:7, chordId:'maj', label:'G'}, {root:9, chordId:'maj', label:'A'},
+    {root:2, chordId:'min', label:'Dm'}, {root:4, chordId:'min', label:'Em'},
+    {root:9, chordId:'min', label:'Am'}, {root:7, chordId:'7',  label:'G7'},
+    {root:9, chordId:'7',  label:'A7'},  {root:2, chordId:'7',  label:'D7'}
+  ]},
+  jazz7:        { title:'Ritmos de jazz', items:[
+    {root:9, chordId:'7', label:'A7'}, {root:2, chordId:'7', label:'D7'},
+    {root:4, chordId:'7', label:'E7'}, {root:9, chordId:'m7', label:'Am7'},
+    {root:2, chordId:'m7', label:'Dm7'}, {root:6, chordId:'m7', label:'Fm7'},
+    {root:0, chordId:'maj7', label:'Cmaj7'}, {root:5, chordId:'maj7', label:'Fmaj7'}
+  ]},
+  susFamily:    { title:'Família sus', items:[
+    {root:0, chordId:'sus2', label:'Csus2'}, {root:0, chordId:'sus4', label:'Csus4'},
+    {root:7, chordId:'sus4', label:'Gsus4'}, {root:5, chordId:'sus4', label:'Fsus4'},
+    {root:2, chordId:'sus2', label:'Dsus2'}, {root:9, chordId:'sus4', label:'Asus4'}
+  ]},
+  triadPairs:   { title:'Tríades pareadas', items:[
+    {root:0, chordId:'maj', label:'C'},  {root:9, chordId:'min', label:'Am'},
+    {root:5, chordId:'maj', label:'F'},  {root:2, chordId:'min', label:'Dm'},
+    {root:7, chordId:'maj', label:'G'},  {root:4, chordId:'min', label:'Em'}
+  ]}
+};
+const SCALE_GALLERIES = {
+  majorScaleC: { title:'Escala maior · C (posições)', root:0, scaleId:'major' },
+  minorPentA:  { title:'Pentatônica menor · Am (posições)', root:9, scaleId:'minPent' },
+  bluesE:      { title:'Escala de blues · E (posições)', root:4, scaleId:'blues' }
+};
+
+function galleryCollect(){
+  const key = els.gallerySet ? els.gallerySet.value : '';
+  if(!key){ showToast('Escolha uma coleção na lista "Galeria de acordes"'); return null; }
+
+  if(key === 'current'){
+    if(lib.mode === 'chord'){
+      const def = findLibraryItem(CHORD_LIBRARY, lib.chordId);
+      const name = chordFullName(def, lib.inversion);
+      const voicings = currentChordVoicings();
+      if(!voicings.length){ showToast('Nenhuma forma no braço para aplicar'); return null; }
+      return { title: name + ' — todas as formas', kind: 'chord',
+               diagrams: voicings.map(v => ({ label: name, v })) };
+    }
+    const sdef = findLibraryItem(SCALE_LIBRARY, lib.scaleId);
+    const wins = scalePositionWindows(state.tuning, state.numFrets, lib.root, sdef.iv);
+    if(!wins.length) return null;
+    return { title: noteName(lib.root, state.enharmonic) + ' ' + sdef.label, kind: 'scale',
+             diagrams: wins.map(w => Object.assign({ rootPc: _pc(lib.root), intervals: sdef.iv }, w))
+                           .map((w, k) => ({ label: 'Posição ' + (k + 1), w })) };
+  }
+
+  if(CHORD_GALLERIES[key]){
+    const g = CHORD_GALLERIES[key];
+    const diagrams = [];
+    g.items.forEach(item => {
+      const def = findLibraryItem(CHORD_LIBRARY, item.chordId);
+      const vs = findChordVoicings(GALLERY_TUNING, GALLERY_FRETS, item.root, def, 0, 8);
+      vs.forEach((v, k) => {
+        const base = item.label || (noteName(item.root, 'sharp') + def.sym);
+        diagrams.push({ label: vs.length > 1 ? base + ' (' + (k + 1) + ')' : base, v });
+      });
+    });
+    if(!diagrams.length){ showToast('Nenhuma forma encontrada para essa coleção'); return null; }
+    return { title: g.title, kind: 'chord', diagrams };
+  }
+
+  if(SCALE_GALLERIES[key]){
+    const g = SCALE_GALLERIES[key];
+    const def = findLibraryItem(SCALE_LIBRARY, g.scaleId);
+    const wins = scalePositionWindows(GALLERY_TUNING, GALLERY_FRETS, g.root, def.iv);
+    if(!wins.length){ showToast('Nenhuma posição encontrada para essa escala'); return null; }
+    return { title: noteName(g.root, 'sharp') + ' ' + g.title, kind: 'scale',
+             diagrams: wins.map(w => Object.assign({ rootPc: _pc(g.root), intervals: def.iv }, w))
+                           .map((w, k) => ({ label: 'Posição ' + (k + 1), w })) };
+  }
+  return null;
+}
+
+// Converte um diagrama da galeria em marcadores do braço interativo.
+function galleryDiagramToMarkers(dg, kind){
+  const n = GALLERY_TUNING.length;
+  const markers = [];
+  let status, ctxIntervals = null, ctxRoot = 0;
+  if(kind === 'chord'){
+    const v = dg.v;
+    const fingers = assignChordFingers(v, n);
+    status = new Array(n).fill('muted');
+    for(let i = 0; i < n; i++){
+      const f = v.frets[i];
+      if(f < 0) continue;
+      status[i] = 'none';
+      markers.push({ stringIndex: i, fret: f, finger: fingers[i], enh: null, root: false });
+    }
+  } else {
+    const w = dg.w;
+    status = new Array(n).fill('none');
+    const notes = scaleNotesInRange(GALLERY_TUNING, GALLERY_FRETS, w.rootPc || 0, w.intervals, w.lo, w.hi);
+    notes.forEach(nt => markers.push({ stringIndex: nt.stringIndex, fret: nt.fret, finger: null, enh: null,
+                                       root: pitchClass(GALLERY_TUNING[nt.stringIndex] + nt.fret) === _pc(w.rootPc) }));
+    ctxIntervals = w.intervals.map(iv => ({ iv: _pc(iv) }));
+    ctxRoot = _pc(w.rootPc);
+  }
+  return { markers, status, ctxIntervals, ctxRoot };
+}
+
+function galleryLoadCurrent(){
+  const coll = galleryCollect();
+  if(!coll) return;
+  const first = coll.diagrams[0];
+  const conv = galleryDiagramToMarkers(first, coll.kind);
+  pushHistory();
+  state.markers = conv.markers;
+  state.stringStatus = conv.status;
+  state.libraryContext = conv.ctxIntervals
+    ? { rootPc: conv.ctxRoot, intervals: conv.ctxIntervals, scaleIntervals: null }
+    : null;
+  state.selectedIndex = -1;
+  updateInfo(); draw();
+  showToast(coll.title + ' · primeira forma carregada no braço');
+  if(window.matchMedia('(max-width: 700px)').matches) setMenuOpen(false);
+}
+
+/* ---- desenho vetorial dos diagramas (coordenadas em pt) ---- */
+function galleryDrawChordBox(pdf, x, y, w, h, dg){
+  const n = GALLERY_TUNING.length, nf = 5;
+  const topPad = 30, bottomPad = 16;
+  const boxH = h - topPad - bottomPad;
+  const innerW = Math.min(w - 30, boxH * 1.05);
+  const left = x + (w - innerW) / 2;
+  const sx = innerW / (n - 1);           // espaçamento entre cordas
+  const sy = boxH / nf;                  // espaçamento entre casas
+  const v = dg.v;
+  const startFret = Math.max(1, v.minF);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(25, 25, 25);
+  pdf.text(dg.label, x + w / 2, y + 13, { align: 'center' });
+
+  const gridTop = y + topPad;
+  if(startFret === 1){
+    pdf.setLineWidth(2.2); pdf.setDrawColor(25, 25, 25);
+    pdf.line(left, gridTop, left + innerW, gridTop);
+  } else {
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(90, 90, 90);
+    pdf.text(String(startFret), left - 10, gridTop + sy / 2 + 2);
+  }
+
+  pdf.setLineWidth(0.6); pdf.setDrawColor(120, 120, 120);
+  for(let s = 0; s < n; s++) pdf.line(left + s * sx, gridTop, left + s * sx, gridTop + nf * sy);
+  for(let f = 1; f <= nf; f++) pdf.line(left, gridTop + f * sy, left + innerW, gridTop + f * sy);
+
+  const fingers = assignChordFingers(v, n);
+  const dotR = Math.min(6.2, sx * 0.36);
+  for(let s = 0; s < n; s++){
+    const strIdx = n - 1 - s;            // topo do diagrama = corda mais aguda
+    const f = v.frets[strIdx];
+    const cx = left + s * sx;
+    if(f < 0){
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(185, 50, 50);
+      pdf.text('x', cx, gridTop - 6, { align: 'center' });
+      continue;
+    }
+    if(f === 0){
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(40, 120, 60);
+      pdf.text('o', cx, gridTop - 6, { align: 'center' });
+      continue;
+    }
+    const row = f - startFret;
+    const cy = gridTop + (row + 0.5) * sy;
+    const pc = pitchClass(GALLERY_TUNING[strIdx] + f);
+    const col = NOTE_COLORS[pc].replace('#', '');
+    pdf.setFillColor(parseInt(col.slice(0,2),16), parseInt(col.slice(2,4),16), parseInt(col.slice(4,6),16));
+    pdf.circle(cx, cy, dotR, 'F');
+    const txt = contrastTextColor(NOTE_COLORS[pc]).replace('#', '');
+    pdf.setTextColor(parseInt(txt.slice(0,2),16), parseInt(txt.slice(2,4),16), parseInt(txt.slice(4,6),16));
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+    pdf.text(String(fingers[strIdx] || ''), cx, cy + 2.4, { align: 'center' });
+  }
+
+  if(v.barre && v.barre.fret >= startFret && v.barre.fret - startFret < nf){
+    const row = v.barre.fret - startFret;
+    const cy = gridTop + (row + 0.5) * sy;
+    const x1 = left + (n - 1 - v.barre.to) * sx;
+    const x2 = left + (n - 1 - v.barre.from) * sx;
+    pdf.setFillColor(25, 25, 25);
+    pdf.roundedRect(x1 - dotR, cy - dotR * 0.85, (x2 - x1) + dotR * 2, dotR * 1.7, dotR * 0.85, dotR * 0.85, 'F');
+  }
+}
+
+function galleryDrawScaleWindow(pdf, x, y, w, h, dg){
+  const n = GALLERY_TUNING.length;
+  const w2 = dg.w;
+  const lo = w2.lo, hi = Math.min(GALLERY_FRETS, w2.hi);
+  const nf = Math.max(1, hi - lo);
+  const topPad = 30, bottomPad = 16;
+  const boxH = h - topPad - bottomPad;
+  const innerW = Math.min(w - 26, boxH * 1.35);
+  const left = x + (w - innerW) / 2;
+  const sx = innerW / (n - 1);
+  const sy = boxH / nf;
+  const gridTop = y + topPad;
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(25, 25, 25);
+  pdf.text(dg.label, x + w / 2, y + 13, { align: 'center' });
+
+  pdf.setLineWidth(0.6); pdf.setDrawColor(120, 120, 120);
+  for(let s = 0; s < n; s++) pdf.line(left + s * sx, gridTop, left + s * sx, gridTop + nf * sy);
+  for(let f = 0; f <= nf; f++) pdf.line(left, gridTop + f * sy, left + innerW, gridTop + f * sy);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(90, 90, 90);
+  pdf.text(String(lo + 1), left - 9, gridTop + sy / 2 + 2);
+
+  const notes = scaleNotesInRange(GALLERY_TUNING, GALLERY_FRETS, w2.rootPc, w2.intervals, lo, hi);
+  const r0 = Math.min(5.4, sx * 0.32);
+  notes.forEach(nt => {
+    const s = n - 1 - nt.stringIndex;
+    const cx = left + s * sx;
+    const cy = gridTop + (nt.fret - lo - 0.5) * sy;
+    const isRoot = pitchClass(GALLERY_TUNING[nt.stringIndex] + nt.fret) === _pc(w2.rootPc);
+    if(isRoot){
+      pdf.setFillColor(25, 25, 25);
+      pdf.circle(cx, cy, r0, 'F');
+      pdf.setTextColor(255, 255, 255);
+    } else {
+      pdf.setDrawColor(90, 90, 90); pdf.setLineWidth(0.9);
+      pdf.circle(cx, cy, r0, 'S');
+      pdf.setTextColor(60, 60, 60);
+    }
+    const iv = _pc(GALLERY_TUNING[nt.stringIndex] + nt.fret - _pc(w2.rootPc));
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5);
+    pdf.text(DEGREE_LABELS[iv], cx, cy + 2.1, { align: 'center' });
+  });
+}
+
+function exportGalleryPDF(){
+  const coll = galleryCollect();
+  if(!coll) return;
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+    const PW = 595.28, PH = 841.89, M = 34;
+    const cols = 4;
+    const cellW = (PW - 2 * M) / cols;
+    const headH = 46;
+    const maxRowsPerPage = 6;
+    const cellH = (PH - 2 * M - headH - 14) / maxRowsPerPage;
+
+    let idx = 0, page = 0;
+    while(idx < coll.diagrams.length){
+      if(page > 0) pdf.addPage();
+      page++;
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(20, 20, 20);
+      pdf.text(coll.title, M, M + 12);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(120, 120, 120);
+      pdf.text('Mapa do Braço · galeria de diagramas — afinação padrão (E A D G B E)', M, M + 26);
+      pdf.setDrawColor(200, 200, 200); pdf.setLineWidth(0.8);
+      pdf.line(M, M + 33, PW - M, M + 33);
+
+      const remaining = coll.diagrams.length - idx;
+      const rows = Math.ceil(Math.min(remaining, cols * maxRowsPerPage) / cols);
+      const ch = Math.min(cellH, (PH - 2 * M - headH - 10) / rows);
+      for(let r = 0; r < rows; r++){
+        for(let c = 0; c < cols; c++){
+          if(idx >= coll.diagrams.length) break;
+          const dg = coll.diagrams[idx++];
+          const x = M + c * cellW, y = M + headH + r * ch;
+          pdf.setDrawColor(228, 228, 228); pdf.setLineWidth(0.7);
+          pdf.roundedRect(x + 3, y + 2, cellW - 6, ch - 6, 6, 6, 'S');
+          if(coll.kind === 'chord') galleryDrawChordBox(pdf, x, y, cellW, ch, dg);
+          else galleryDrawScaleWindow(pdf, x, y, cellW, ch, dg);
+        }
+      }
+    }
+    pdf.save('galeria_acordes.pdf');
+    showToast('PDF da galeria gerado (' + coll.diagrams.length + ' diagramas)');
+  } catch(e){
+    console.error(e);
+    showToast('Não foi possível gerar o PDF da galeria');
+  }
 }
 
 /* ============================================================
@@ -2455,6 +2971,16 @@ function refreshLibrary(){
 
 function finishLibraryApply(message){
   state.selectedIndex = -1;
+  // Contexto para "função cordal / grau": tônica + notas do acorde (ou da
+  // escala) que acabaram de ser aplicadas. Só vale para formas vindas da
+  // Biblioteca; edições manuais mantêm o rótulo de cifra simples.
+  if(lib.mode === 'chord'){
+    const def = findLibraryItem(CHORD_LIBRARY, lib.chordId);
+    state.libraryContext = { rootPc: _pc(lib.root), intervals: def.toneList.map(t => ({ iv: t.iv })), scaleIntervals: null };
+  } else if(lib.mode === 'scale'){
+    const sdef = findLibraryItem(SCALE_LIBRARY, lib.scaleId);
+    state.libraryContext = { rootPc: _pc(lib.root), intervals: sdef.iv.map(iv => ({ iv: _pc(iv) })), scaleIntervals: null };
+  }
   updateInfo(); updateSuggestion(); draw();
   showToast(message);
   // No celular o menu cobre a tela inteira: fecha para mostrar o resultado.
