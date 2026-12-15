@@ -788,6 +788,34 @@ canvas#staff{
           </div>
         </div>
         <div class="field">
+          <label>Galeria de acordes (A4)</label>
+          <select id="gallerySet">
+            <option value="">— Escolher coleção —</option>
+            <option value="current">Formas atuais do braço (biblioteca)</option>
+            <option value="powerE5">Power chords · E5 nas 6 cordas</option>
+            <option value="powerA5">Power chords · A5 nas 6 cordas</option>
+            <option value="powerD5">Power chords · D5 nas 6 cordas</option>
+            <option value="majC">Tríades maiores · C</option>
+            <option value="majG">Tríades maiores · G</option>
+            <option value="minA">Tríades menores · Am</option>
+            <option value="minE">Tríades menores · Em</option>
+            <option value="seventhA">Sétimas · A7</option>
+            <option value="seventhD">Sétimas · D7</option>
+            <option value="majorScaleC">Escala maior · C (posições)</option>
+            <option value="minorPentA">Pentatônica menor · Am (posições)</option>
+            <option value="bluesE">Blues · E (posições)</option>
+            <option value="openChords">Acordes abertos essenciais</option>
+            <option value="jazz7">Ritmos de jazz · dom7 / m7 / maj7</option>
+            <option value="susFamily">Família sus · Csus2 / Csus4 / Gsus4</option>
+            <option value="triadPairs">Tríades pareadas · C–Am, F–Dm, G–Em</option>
+          </select>
+          <div class="btn-row" style="margin-top:6px">
+            <button class="btn small primary" id="galleryLoadBtn">Carregar no braço</button>
+            <button class="btn small" id="exportGalleryPdf">Exportar PDF (A4)</button>
+          </div>
+          <p class="hint">O PDF monta uma página A4 com um diagrama por acorde da coleção escolhida.</p>
+        </div>
+        <div class="field">
           <div class="btn-row">
             <button class="btn small" id="exportJson">Baixar JSON</button>
             <button class="btn small" id="importJsonBtn">Importar JSON</button>
@@ -1424,6 +1452,7 @@ function cacheEls(){
     'colorByNoteOn','colorByNoteOff','staffOn','staffOff','staffWrap','staff','undoBtn','redoBtn','clearBtn',
     'presentBtn','diagramName','saveBtn','savedList','exportPng','exportSvg',
     'exportPdf','exportJson','importJsonBtn','importJsonInput','shareBtn',
+    'gallerySet','galleryLoadBtn','exportGalleryPdf',
     'themeSwitch','fret','selectedInfo','suggestion','staffToggle','fullscreenBtn',
     'exitPresentation','toast','menuToggle','menuBackdrop','audioToggle','playBtn',
     'libModeChord','libModeScale','libRoot','libChordBlock','libChordType','libInversion',
@@ -2409,6 +2438,8 @@ function initAcoesTab(){
   els.exportPng.addEventListener('click', () => downloadDataUrl(els.canvas.toDataURL('image/png'), 'mapa_do_braco.png'));
   els.exportSvg.addEventListener('click', exportSVG);
   els.exportPdf.addEventListener('click', exportPDF);
+  if(els.galleryLoadBtn)   els.galleryLoadBtn.addEventListener('click', galleryLoadCurrent);
+  if(els.exportGalleryPdf) els.exportGalleryPdf.addEventListener('click', exportGalleryPDF);
   els.exportJson.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(snapshot(), null, 2)], {type: 'application/json'});
     downloadBlob(blob, 'mapa_do_braco.json');
@@ -2473,6 +2504,9 @@ function renderSavedList(){
   });
 }
 
+function escapeXml(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function downloadBlob(blob, filename){
   const url = URL.createObjectURL(blob);
   downloadDataUrl(url, filename);
@@ -2513,7 +2547,8 @@ function exportSVG(){
     const label = markerLabel(m, pc);
     if(m.root) svg += `<circle cx="${cx}" cy="${cy}" r="25" fill="none" stroke="${cssVar('--accent-2')}" stroke-width="2.5"/>`;
     svg += `<circle cx="${cx}" cy="${cy}" r="20" fill="${fill}" stroke="${cssVar('--marker-stroke')}" stroke-width="2"/>`;
-    svg += `<text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="12" font-weight="bold" fill="${contrastTextColor(fill)}" font-family="sans-serif">${label}</text>`;
+    svg += `<text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="12" font-weight="bold" fill="${contrastTextColor(fill)}" font-family="sans-serif">${escapeXml(label.main)}</text>`;
+    if(label.sub) svg += `<text x="${cx}" y="${cy+30}" text-anchor="middle" font-size="10" font-weight="600" fill="${cssVar('--text')}" font-family="sans-serif">${escapeXml(label.sub)}</text>`;
   });
   svg += '</svg>';
   const blob = new Blob([svg], {type: 'image/svg+xml'});
@@ -2528,6 +2563,305 @@ function exportPDF(){
     pdf.addImage(els.canvas.toDataURL('image/png'), 'PNG', 0, 0, W, H);
     pdf.save('mapa_do_braco.pdf');
   } catch(e){ showToast('Não foi possível gerar o PDF'); }
+}
+
+/* ============================================================
+   11a-bis. GALERIA DE ACORDES → PDF A4
+   Coleções prontas (power chords em todas as posições, tríades,
+   sétimas, escalas…) renderizadas como diagramas verticais estilo
+   "chord box" numa página A4 — tudo vetorizado pelo jsPDF.
+============================================================ */
+const GALLERY_TUNING = [40, 45, 50, 55, 59, 64];   // padrão E A D G B E
+const GALLERY_FRETS  = 12;
+
+const CHORD_GALLERIES = {
+  powerE5:      { title:'Power chords · E5', items:[{root:4, chordId:'p5'}] },
+  powerA5:      { title:'Power chords · A5', items:[{root:9, chordId:'p5'}] },
+  powerD5:      { title:'Power chords · D5', items:[{root:2, chordId:'p5'}] },
+  majC:         { title:'Tríades maiores · C', items:[{root:0, chordId:'maj'}] },
+  majG:         { title:'Tríades maiores · G', items:[{root:7, chordId:'maj'}] },
+  minA:         { title:'Tríades menores · Am', items:[{root:9, chordId:'min'}] },
+  minE:         { title:'Tríades menores · Em', items:[{root:4, chordId:'min'}] },
+  seventhA:     { title:'Dominantes · A7', items:[{root:9, chordId:'7'}] },
+  seventhD:     { title:'Dominantes · D7', items:[{root:2, chordId:'7'}] },
+  openChords:   { title:'Acordes abertos essenciais', items:[
+    {root:0, chordId:'maj', label:'C'}, {root:2, chordId:'maj', label:'D'},
+    {root:4, chordId:'maj', label:'E'}, {root:5, chordId:'maj', label:'F'},
+    {root:7, chordId:'maj', label:'G'}, {root:9, chordId:'maj', label:'A'},
+    {root:2, chordId:'min', label:'Dm'}, {root:4, chordId:'min', label:'Em'},
+    {root:9, chordId:'min', label:'Am'}, {root:7, chordId:'7',  label:'G7'},
+    {root:9, chordId:'7',  label:'A7'},  {root:2, chordId:'7',  label:'D7'}
+  ]},
+  jazz7:        { title:'Ritmos de jazz', items:[
+    {root:9, chordId:'7', label:'A7'}, {root:2, chordId:'7', label:'D7'},
+    {root:4, chordId:'7', label:'E7'}, {root:9, chordId:'m7', label:'Am7'},
+    {root:2, chordId:'m7', label:'Dm7'}, {root:6, chordId:'m7', label:'Fm7'},
+    {root:0, chordId:'maj7', label:'Cmaj7'}, {root:5, chordId:'maj7', label:'Fmaj7'}
+  ]},
+  susFamily:    { title:'Família sus', items:[
+    {root:0, chordId:'sus2', label:'Csus2'}, {root:0, chordId:'sus4', label:'Csus4'},
+    {root:7, chordId:'sus4', label:'Gsus4'}, {root:5, chordId:'sus4', label:'Fsus4'},
+    {root:2, chordId:'sus2', label:'Dsus2'}, {root:9, chordId:'sus4', label:'Asus4'}
+  ]},
+  triadPairs:   { title:'Tríades pareadas', items:[
+    {root:0, chordId:'maj', label:'C'},  {root:9, chordId:'min', label:'Am'},
+    {root:5, chordId:'maj', label:'F'},  {root:2, chordId:'min', label:'Dm'},
+    {root:7, chordId:'maj', label:'G'},  {root:4, chordId:'min', label:'Em'}
+  ]}
+};
+const SCALE_GALLERIES = {
+  majorScaleC: { title:'Escala maior · C (posições)', root:0, scaleId:'major' },
+  minorPentA:  { title:'Pentatônica menor · Am (posições)', root:9, scaleId:'minPent' },
+  bluesE:      { title:'Escala de blues · E (posições)', root:4, scaleId:'blues' }
+};
+
+function galleryCollect(){
+  const key = els.gallerySet ? els.gallerySet.value : '';
+  if(!key){ showToast('Escolha uma coleção na lista "Galeria de acordes"'); return null; }
+
+  if(key === 'current'){
+    if(lib.mode === 'chord'){
+      const def = findLibraryItem(CHORD_LIBRARY, lib.chordId);
+      const name = chordFullName(def, lib.inversion);
+      const voicings = currentChordVoicings();
+      if(!voicings.length){ showToast('Nenhuma forma no braço para aplicar'); return null; }
+      return { title: name + ' — todas as formas', kind: 'chord',
+               diagrams: voicings.map(v => ({ label: name, v })) };
+    }
+    const sdef = findLibraryItem(SCALE_LIBRARY, lib.scaleId);
+    const wins = scalePositionWindows(state.tuning, state.numFrets, lib.root, sdef.iv);
+    if(!wins.length) return null;
+    return { title: noteName(lib.root, state.enharmonic) + ' ' + sdef.label, kind: 'scale',
+             diagrams: wins.map(w => Object.assign({ rootPc: _pc(lib.root), intervals: sdef.iv }, w))
+                           .map((w, k) => ({ label: 'Posição ' + (k + 1), w })) };
+  }
+
+  if(CHORD_GALLERIES[key]){
+    const g = CHORD_GALLERIES[key];
+    const diagrams = [];
+    g.items.forEach(item => {
+      const def = findLibraryItem(CHORD_LIBRARY, item.chordId);
+      const vs = findChordVoicings(GALLERY_TUNING, GALLERY_FRETS, item.root, def, 0, 8);
+      vs.forEach((v, k) => {
+        const base = item.label || (noteName(item.root, 'sharp') + def.sym);
+        diagrams.push({ label: vs.length > 1 ? base + ' (' + (k + 1) + ')' : base, v });
+      });
+    });
+    if(!diagrams.length){ showToast('Nenhuma forma encontrada para essa coleção'); return null; }
+    return { title: g.title, kind: 'chord', diagrams };
+  }
+
+  if(SCALE_GALLERIES[key]){
+    const g = SCALE_GALLERIES[key];
+    const def = findLibraryItem(SCALE_LIBRARY, g.scaleId);
+    const wins = scalePositionWindows(GALLERY_TUNING, GALLERY_FRETS, g.root, def.iv);
+    if(!wins.length){ showToast('Nenhuma posição encontrada para essa escala'); return null; }
+    return { title: noteName(g.root, 'sharp') + ' ' + g.title, kind: 'scale',
+             diagrams: wins.map(w => Object.assign({ rootPc: _pc(g.root), intervals: def.iv }, w))
+                           .map((w, k) => ({ label: 'Posição ' + (k + 1), w })) };
+  }
+  return null;
+}
+
+// Converte um diagrama da galeria em marcadores do braço interativo.
+function galleryDiagramToMarkers(dg, kind){
+  const n = GALLERY_TUNING.length;
+  const markers = [];
+  let status, ctxIntervals = null, ctxRoot = 0;
+  if(kind === 'chord'){
+    const v = dg.v;
+    const fingers = assignChordFingers(v, n);
+    status = new Array(n).fill('muted');
+    for(let i = 0; i < n; i++){
+      const f = v.frets[i];
+      if(f < 0) continue;
+      status[i] = 'none';
+      markers.push({ stringIndex: i, fret: f, finger: fingers[i], enh: null, root: false });
+    }
+  } else {
+    const w = dg.w;
+    status = new Array(n).fill('none');
+    const notes = scaleNotesInRange(GALLERY_TUNING, GALLERY_FRETS, w.rootPc || 0, w.intervals, w.lo, w.hi);
+    notes.forEach(nt => markers.push({ stringIndex: nt.stringIndex, fret: nt.fret, finger: null, enh: null,
+                                       root: pitchClass(GALLERY_TUNING[nt.stringIndex] + nt.fret) === _pc(w.rootPc) }));
+    ctxIntervals = w.intervals.map(iv => ({ iv: _pc(iv) }));
+    ctxRoot = _pc(w.rootPc);
+  }
+  return { markers, status, ctxIntervals, ctxRoot };
+}
+
+function galleryLoadCurrent(){
+  const coll = galleryCollect();
+  if(!coll) return;
+  const first = coll.diagrams[0];
+  const conv = galleryDiagramToMarkers(first, coll.kind);
+  pushHistory();
+  state.markers = conv.markers;
+  state.stringStatus = conv.status;
+  state.libraryContext = conv.ctxIntervals
+    ? { rootPc: conv.ctxRoot, intervals: conv.ctxIntervals, scaleIntervals: null }
+    : null;
+  state.selectedIndex = -1;
+  updateInfo(); draw();
+  showToast(coll.title + ' · primeira forma carregada no braço');
+  if(window.matchMedia('(max-width: 700px)').matches) setMenuOpen(false);
+}
+
+/* ---- desenho vetorial dos diagramas (coordenadas em pt) ---- */
+function galleryDrawChordBox(pdf, x, y, w, h, dg){
+  const n = GALLERY_TUNING.length, nf = 5;
+  const topPad = 30, bottomPad = 16;
+  const boxH = h - topPad - bottomPad;
+  const innerW = Math.min(w - 30, boxH * 1.05);
+  const left = x + (w - innerW) / 2;
+  const sx = innerW / (n - 1);           // espaçamento entre cordas
+  const sy = boxH / nf;                  // espaçamento entre casas
+  const v = dg.v;
+  const startFret = Math.max(1, v.minF);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(25, 25, 25);
+  pdf.text(dg.label, x + w / 2, y + 13, { align: 'center' });
+
+  const gridTop = y + topPad;
+  if(startFret === 1){
+    pdf.setLineWidth(2.2); pdf.setDrawColor(25, 25, 25);
+    pdf.line(left, gridTop, left + innerW, gridTop);
+  } else {
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(90, 90, 90);
+    pdf.text(String(startFret), left - 10, gridTop + sy / 2 + 2);
+  }
+
+  pdf.setLineWidth(0.6); pdf.setDrawColor(120, 120, 120);
+  for(let s = 0; s < n; s++) pdf.line(left + s * sx, gridTop, left + s * sx, gridTop + nf * sy);
+  for(let f = 1; f <= nf; f++) pdf.line(left, gridTop + f * sy, left + innerW, gridTop + f * sy);
+
+  const fingers = assignChordFingers(v, n);
+  const dotR = Math.min(6.2, sx * 0.36);
+  for(let s = 0; s < n; s++){
+    const strIdx = n - 1 - s;            // topo do diagrama = corda mais aguda
+    const f = v.frets[strIdx];
+    const cx = left + s * sx;
+    if(f < 0){
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(185, 50, 50);
+      pdf.text('x', cx, gridTop - 6, { align: 'center' });
+      continue;
+    }
+    if(f === 0){
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(40, 120, 60);
+      pdf.text('o', cx, gridTop - 6, { align: 'center' });
+      continue;
+    }
+    const row = f - startFret;
+    const cy = gridTop + (row + 0.5) * sy;
+    const pc = pitchClass(GALLERY_TUNING[strIdx] + f);
+    const col = NOTE_COLORS[pc].replace('#', '');
+    pdf.setFillColor(parseInt(col.slice(0,2),16), parseInt(col.slice(2,4),16), parseInt(col.slice(4,6),16));
+    pdf.circle(cx, cy, dotR, 'F');
+    const txt = contrastTextColor(NOTE_COLORS[pc]).replace('#', '');
+    pdf.setTextColor(parseInt(txt.slice(0,2),16), parseInt(txt.slice(2,4),16), parseInt(txt.slice(4,6),16));
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+    pdf.text(String(fingers[strIdx] || ''), cx, cy + 2.4, { align: 'center' });
+  }
+
+  if(v.barre && v.barre.fret >= startFret && v.barre.fret - startFret < nf){
+    const row = v.barre.fret - startFret;
+    const cy = gridTop + (row + 0.5) * sy;
+    const x1 = left + (n - 1 - v.barre.to) * sx;
+    const x2 = left + (n - 1 - v.barre.from) * sx;
+    pdf.setFillColor(25, 25, 25);
+    pdf.roundedRect(x1 - dotR, cy - dotR * 0.85, (x2 - x1) + dotR * 2, dotR * 1.7, dotR * 0.85, dotR * 0.85, 'F');
+  }
+}
+
+function galleryDrawScaleWindow(pdf, x, y, w, h, dg){
+  const n = GALLERY_TUNING.length;
+  const w2 = dg.w;
+  const lo = w2.lo, hi = Math.min(GALLERY_FRETS, w2.hi);
+  const nf = Math.max(1, hi - lo);
+  const topPad = 30, bottomPad = 16;
+  const boxH = h - topPad - bottomPad;
+  const innerW = Math.min(w - 26, boxH * 1.35);
+  const left = x + (w - innerW) / 2;
+  const sx = innerW / (n - 1);
+  const sy = boxH / nf;
+  const gridTop = y + topPad;
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(25, 25, 25);
+  pdf.text(dg.label, x + w / 2, y + 13, { align: 'center' });
+
+  pdf.setLineWidth(0.6); pdf.setDrawColor(120, 120, 120);
+  for(let s = 0; s < n; s++) pdf.line(left + s * sx, gridTop, left + s * sx, gridTop + nf * sy);
+  for(let f = 0; f <= nf; f++) pdf.line(left, gridTop + f * sy, left + innerW, gridTop + f * sy);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(90, 90, 90);
+  pdf.text(String(lo + 1), left - 9, gridTop + sy / 2 + 2);
+
+  const notes = scaleNotesInRange(GALLERY_TUNING, GALLERY_FRETS, w2.rootPc, w2.intervals, lo, hi);
+  const r0 = Math.min(5.4, sx * 0.32);
+  notes.forEach(nt => {
+    const s = n - 1 - nt.stringIndex;
+    const cx = left + s * sx;
+    const cy = gridTop + (nt.fret - lo - 0.5) * sy;
+    const isRoot = pitchClass(GALLERY_TUNING[nt.stringIndex] + nt.fret) === _pc(w2.rootPc);
+    if(isRoot){
+      pdf.setFillColor(25, 25, 25);
+      pdf.circle(cx, cy, r0, 'F');
+      pdf.setTextColor(255, 255, 255);
+    } else {
+      pdf.setDrawColor(90, 90, 90); pdf.setLineWidth(0.9);
+      pdf.circle(cx, cy, r0, 'S');
+      pdf.setTextColor(60, 60, 60);
+    }
+    const iv = _pc(GALLERY_TUNING[nt.stringIndex] + nt.fret - _pc(w2.rootPc));
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5);
+    pdf.text(DEGREE_LABELS[iv], cx, cy + 2.1, { align: 'center' });
+  });
+}
+
+function exportGalleryPDF(){
+  const coll = galleryCollect();
+  if(!coll) return;
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+    const PW = 595.28, PH = 841.89, M = 34;
+    const cols = 4;
+    const cellW = (PW - 2 * M) / cols;
+    const headH = 46;
+    const maxRowsPerPage = 6;
+    const cellH = (PH - 2 * M - headH - 14) / maxRowsPerPage;
+
+    let idx = 0, page = 0;
+    while(idx < coll.diagrams.length){
+      if(page > 0) pdf.addPage();
+      page++;
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(20, 20, 20);
+      pdf.text(coll.title, M, M + 12);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(120, 120, 120);
+      pdf.text('Mapa do Braço · galeria de diagramas — afinação padrão (E A D G B E)', M, M + 26);
+      pdf.setDrawColor(200, 200, 200); pdf.setLineWidth(0.8);
+      pdf.line(M, M + 33, PW - M, M + 33);
+
+      const remaining = coll.diagrams.length - idx;
+      const rows = Math.ceil(Math.min(remaining, cols * maxRowsPerPage) / cols);
+      const ch = Math.min(cellH, (PH - 2 * M - headH - 10) / rows);
+      for(let r = 0; r < rows; r++){
+        for(let c = 0; c < cols; c++){
+          if(idx >= coll.diagrams.length) break;
+          const dg = coll.diagrams[idx++];
+          const x = M + c * cellW, y = M + headH + r * ch;
+          pdf.setDrawColor(228, 228, 228); pdf.setLineWidth(0.7);
+          pdf.roundedRect(x + 3, y + 2, cellW - 6, ch - 6, 6, 6, 'S');
+          if(coll.kind === 'chord') galleryDrawChordBox(pdf, x, y, cellW, ch, dg);
+          else galleryDrawScaleWindow(pdf, x, y, cellW, ch, dg);
+        }
+      }
+    }
+    pdf.save('galeria_acordes.pdf');
+    showToast('PDF da galeria gerado (' + coll.diagrams.length + ' diagramas)');
+  } catch(e){
+    console.error(e);
+    showToast('Não foi possível gerar o PDF da galeria');
+  }
 }
 
 /* ============================================================
@@ -2637,6 +2971,16 @@ function refreshLibrary(){
 
 function finishLibraryApply(message){
   state.selectedIndex = -1;
+  // Contexto para "função cordal / grau": tônica + notas do acorde (ou da
+  // escala) que acabaram de ser aplicadas. Só vale para formas vindas da
+  // Biblioteca; edições manuais mantêm o rótulo de cifra simples.
+  if(lib.mode === 'chord'){
+    const def = findLibraryItem(CHORD_LIBRARY, lib.chordId);
+    state.libraryContext = { rootPc: _pc(lib.root), intervals: def.toneList.map(t => ({ iv: t.iv })), scaleIntervals: null };
+  } else if(lib.mode === 'scale'){
+    const sdef = findLibraryItem(SCALE_LIBRARY, lib.scaleId);
+    state.libraryContext = { rootPc: _pc(lib.root), intervals: sdef.iv.map(iv => ({ iv: _pc(iv) })), scaleIntervals: null };
+  }
   updateInfo(); updateSuggestion(); draw();
   showToast(message);
   // No celular o menu cobre a tela inteira: fecha para mostrar o resultado.
